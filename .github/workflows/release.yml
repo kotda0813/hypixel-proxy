@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v0.1.0
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build binaries
+        run: |
+          mkdir -p dist/release
+          bun build src/index.ts --compile --minify --target=bun-windows-x64 --outfile dist/release/hypixel-proxy-windows-x64.exe
+          bun build src/index.ts --compile --minify --target=bun-darwin-arm64 --outfile dist/release/hypixel-proxy-macos-arm64
+          bun build src/index.ts --compile --minify --target=bun-darwin-x64 --outfile dist/release/hypixel-proxy-macos-x64
+          bun build src/index.ts --compile --minify --target=bun-linux-x64 --outfile dist/release/hypixel-proxy-linux-x64
+          cd dist/release
+          for f in hypixel-proxy-*; do zip -9 -q "$f.zip" "$f"; done
+          sha256sum *.zip > SHA256SUMS.txt
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: hypixel-proxy ${{ inputs.tag || github.ref_name }}
+          body: |
+            Prebuilt single-file binaries. Download the zip for your OS, unzip, run it, then connect Minecraft 1.8.9 to `127.0.0.1:25565`. In game: `/proxy help`.
+
+            Unofficial project; account punishment cannot be guaranteed against.
+            Discord: https://discord.gg/ye3yETHJz
+          files: |
+            dist/release/*.zip
+            dist/release/SHA256SUMS.txt
