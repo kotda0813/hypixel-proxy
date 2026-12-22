@@ -1,0 +1,55 @@
+# Hypixel Proxy
+
+An open-source local proxy for Minecraft 1.8.9, designed to add convenient
+stats and quality-of-life displays while connecting to Hypixel through
+`localhost`.
+
+> **Account risk:** This is unofficial software. It cannot guarantee that an
+> account will not be punished. Read [docs/SAFETY.md](docs/SAFETY.md) before
+> using it.
+
+## Status
+
+Early MVP. The current build provides:
+
+- Localhost proxy listener
+- Raw packet relay to Hypixel
+- Fail-open packet interceptors
+- Structured JSON Lines events for a future launcher
+- Lag and lag-spike detection from packet timing and estimated TPS
+- Command-driven local UI: `/proxy help`, `/lag`, `/castle`
+- BedWars Castle bed/team/streak status tracking
+- Chat/scoreboard detection for Castle streak points and bed loss
+- Roster and ping tracking (`/pwho`, `/pping`)
+- Session and packet counters (`/psession`)
+- Countdown timers (`/ptimer`, `/castle timer`)
+- Local blacklist with lobby alerts (`/pblacklist`)
+- Hypixel stats lookup with cache (`/pstats <player>`, requires `HYPIXEL_API_KEY`)
+- ASCII TPS graph (`/lag graph`)
+
+Duels detection, keyless stats providers, tablist rendering, and the Tauri
+launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Development
+
+```bash
+bun install
+bun run typecheck
+bun test
+bun run dev
+```
+
+Then add `localhost` as a Minecraft server address and connect with
+Minecraft 1.8.9. Microsoft authentication may be requested on first use.
+
+## Design principles
+
+- Raw packets pass through unchanged by default.
+- Display features must never block or break relaying.
+- Authentication data stays on the user's computer.
+- No auto-dodge, blocked-mod bypass, client spoofing, or detection-evasion
+  features.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
