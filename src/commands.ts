@@ -13,6 +13,8 @@ import { StatsService, formatPlayerStats } from "./stats.ts";
 import { TimerManager } from "./timers.ts";
 import { ScriptEngine } from "./scripts.ts";
 import { CheatDb, type CheatTag } from "./cheat-db.ts";
+import { ReplayTracker } from "./replay.ts";
+import { reviewReport } from "./review.ts";
 
 export interface CommandResult {
   handled: boolean;
@@ -29,6 +31,7 @@ export class CommandRouter {
   readonly tabTags = new TabTags();
   readonly scripts: ScriptEngine;
   readonly cheatDb = new CheatDb();
+  readonly replays = new ReplayTracker();
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -69,6 +72,8 @@ export class CommandRouter {
     if (command === "ptag") return this.handleTag(args);
     if (command === "pscript") return this.handleScript(args);
     if (command === "pdb") return this.handleCheatDb(args);
+    if (command === "preplay") return { handled: true, lines: this.replays.lines() };
+    if (command === "preport") return this.handleReport(args);
     const scriptLines = await this.scripts.runCommand(command, args);
     if (scriptLines !== undefined) return { handled: true, lines: scriptLines };
     return pass;
@@ -103,6 +108,8 @@ export class CommandRouter {
           "§e/pscript list|reload §7- user scripts from ./scripts",
           "§e/pdb add <player> cheater|sniper|sus|legit|friend [reason]",
           "§e/pdb list|check <player>|remove <player>|stats|export|import <url>",
+          "§e/preplay §7- captured replay IDs (auto at game end)",
+          "§e/preport <player> cheater|sniper|sus [reason] §7- report with latest replay",
         ],
       };
     }
@@ -366,7 +373,13 @@ export class CommandRouter {
       if (!name || !valid.includes(tag as CheatTag)) {
         return { handled: true, lines: ["§c[CheatDB] usage: /pdb add <player> cheater|sniper|sus|legit|friend [reason]"] };
       }
-      const entry = this.cheatDb.add({ name, tag: tag as CheatTag, reason: rest.join(" ") || undefined });
+      const replay = this.replays.latest();
+      const entry = this.cheatDb.add({
+        name,
+        tag: tag as CheatTag,
+        reason: rest.join(" ") || undefined,
+        evidence: replay?.command,
+      });
       await this.cheatDb.save().catch(() => {});
       return { handled: true, lines: [`§6[CheatDB] §f${entry.name} -> §e${entry.tag} §7(saved, shows in tab)`] };
     }
@@ -429,6 +442,73 @@ export class CommandRouter {
       }
     }
     return { handled: true, lines: ["§c[CheatDB] usage: /pdb list|add|remove|check|stats|export|import"] };
+  }
+
+  private async handleReport(args: string[]): Promise<CommandResult> {
+    const [name, tag, ...rest] = args;
+    const valid: CheatTag[] = ["cheater", "sniper", "sus", "legit", "friend"];
+    if (!name || !valid.includes(tag as CheatTag)) {
+      return { handled: true, lines: ["§c[Report] usage: /preport <player> cheater|sniper|sus [reason]"] };
+    }
+    const replay = this.replays.latest();
+    const reason = rest.join(" ") || undefined;
+    let stats;
+    try {
+      stats = this.stats.configured ? await this.stats.lookup(name) : undefined;
+    } catch {
+      stats = undefined;
+    }
+    const review = reviewReport({
+      tag,
+      hasReplay: Boolean(replay),
+      hasEvidenceLink: false,
+      stats,
+      possibleNick: this.nickChecker.possibleNicks.some(
+        (nick) => nick.name.toLowerCase() === name.toLowerCase(),
+      ),
+      alreadyListed: Boolean(this.cheatDb.get(name)),
+    });
+    const lines = [
+      `§6[Report] §f${name} §e${tag} §7replay: ${replay ? replay.command : "none captured"}`,
+      `§6[Report] §freview score (reference) §e${review.score}/100 §7(${review.verdict})`,
+      ...review.reasons.map((reasonText) => `§7  ${reasonText}`),
+    ];
+    const webhook = process.env.DISCORD_REPORT_WEBHOOK_URL;
+    if (webhook) {
+      try {
+        const response = await fetch(webhook, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            embeds: [
+              {
+                title: `Report: ${name} (${tag})`,
+                color: review.verdict === "auto-approve" ? 0xff0000 : 0xffaa00,
+                fields: [
+                  { name: "Replay", value: replay ? replay.command : "none", inline: false },
+                  { name: "Reason", value: reason ?? "-", inline: false },
+                  {
+                    name: "Auto-review",
+                    value: `${review.score}/100 ${review.verdict}\n${review.reasons.join("\n")}`,
+                    inline: false,
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+        lines.push(
+          response.ok
+            ? "§a[Report] sent to Discord review channel"
+            : `§c[Report] Discord webhook failed (${response.status})`,
+        );
+      } catch (error) {
+        lines.push(`§c[Report] Discord webhook error: ${error instanceof Error ? error.message : error}`);
+      }
+    } else {
+      lines.push("§7Set DISCORD_REPORT_WEBHOOK_URL to send reports to Discord");
+    }
+    return { handled: true, lines };
   }
 
   private async handleStats(args: string[]): Promise<CommandResult> {
