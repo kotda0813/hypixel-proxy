@@ -150,6 +150,18 @@ export class CheatDb {
     return merged;
   }
 
+  /** Import and merge lists from URLs. Returns total merged entries. */
+  async syncFromUrls(urls: string[]): Promise<number> {
+    let total = 0;
+    for (const url of urls) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`sync failed ${url} (${response.status})`);
+      total += this.importJson(await response.text(), url);
+    }
+    await this.save().catch(() => {});
+    return total;
+  }
+
   lines(limit = 10): string[] {
     const entries = this.list().slice(0, limit);
     if (entries.length === 0) {

@@ -77,7 +77,27 @@ export function startProxy(
       (text) => sendLocalMessage(text),
       (message) => emitEvent({ type: "script_log", username: user.username, message }),
     );
-    void commands.cheatDb.load();
+    void commands.cheatDb.load().then(async () => {
+      const urls = (process.env.PROXY_CHEAT_LIST_URLS ?? "")
+        .split(",")
+        .map((url) => url.trim())
+        .filter(Boolean);
+      if (urls.length === 0) return;
+      const sync = () =>
+        commands.cheatDb
+          .syncFromUrls(urls)
+          .then((merged) =>
+            emitEvent({
+              type: "script_log",
+              username: user.username,
+              message: `cheat list synced: ${merged} entries`,
+            }),
+          )
+          .catch(() => {});
+      await sync();
+      const timer = setInterval(sync, 10 * 60 * 1000);
+      user.once("end", () => clearInterval(timer));
+    });
     void commands.scripts.loadAll().then((loaded) => {
       if (loaded.length) {
         emitEvent({ type: "scripts_loaded", username: user.username, count: loaded.length });

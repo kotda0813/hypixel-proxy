@@ -397,6 +397,22 @@ export class CommandRouter {
         lines: [`§6[CheatDB] §fexported ${this.cheatDb.size} entries to §e${this.cheatDb.filePath}`],
       };
     }
+    if (subcommand === "sync") {
+      const urls = (process.env.PROXY_CHEAT_LIST_URLS ?? "")
+        .split(",")
+        .map((url) => url.trim())
+        .filter(Boolean);
+      if (name) urls.push(name);
+      if (urls.length === 0) {
+        return { handled: true, lines: ["§c[CheatDB] set PROXY_CHEAT_LIST_URLS or /pdb sync <url>"] };
+      }
+      try {
+        const merged = await this.cheatDb.syncFromUrls(urls);
+        return { handled: true, lines: [`§6[CheatDB] §fsynced §e${merged} §fentries from ${urls.length} list(s), total ${this.cheatDb.size}`] };
+      } catch (error) {
+        return { handled: true, lines: [`§c[CheatDB] sync failed: ${error instanceof Error ? error.message : error}`] };
+      }
+    }
     if (subcommand === "import") {
       const url = name;
       if (!url || !/^https:\/\//.test(url)) {
