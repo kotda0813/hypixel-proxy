@@ -108,6 +108,7 @@ export function renderTui(
       ...box("Lag", lagLines.map((line) => ` ${line}`), width),
       ...box("Session", sessionLines.map((line) => ` ${line}`), width),
       ...box("Castle", castleLines.slice(0, 6).map((line) => ` ${line}`), width),
+      ...box("Win/Loss (match log)", router.sessionStats.summaryLines(router.startedAt).map(stripMc).map((line) => ` ${line}`), width),
     ];
   } else if (state.tab === "settings") {
     const lines = settingKeys.map((key, index) => {

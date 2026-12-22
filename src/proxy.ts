@@ -132,7 +132,7 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport|pdenick|pduels)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport|pdenick|pduels|pwin|pwins)(\s|$)/i.test(message.trim())) {
             return;
           }
           const scriptCommand = message.trim().slice(1).split(/\s+/)[0]?.toLowerCase();

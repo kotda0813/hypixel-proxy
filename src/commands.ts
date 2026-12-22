@@ -16,6 +16,7 @@ import { CheatDb, type CheatTag } from "./cheat-db.ts";
 import { ReplayTracker } from "./replay.ts";
 import { Denicker } from "./denick.ts";
 import { DuelsTracker } from "./duels.ts";
+import { SessionStatsStore } from "./session-stats.ts";
 import { reviewReport } from "./review.ts";
 
 export interface CommandResult {
@@ -36,6 +37,8 @@ export class CommandRouter {
   readonly replays = new ReplayTracker();
   readonly denicker = new Denicker();
   readonly duels = new DuelsTracker();
+  readonly sessionStats = new SessionStatsStore();
+  readonly startedAt = Date.now();
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -51,6 +54,11 @@ export class CommandRouter {
     this.timers = new TimerManager((timer) => onTimerExpire(timer.name));
     this.nickChecker = new NickChecker(onPossibleNick);
     this.scripts = new ScriptEngine(undefined, onScriptMessage, onScriptLog);
+    this.duels.onResult = (result, mode, opponent) => {
+      try {
+        this.sessionStats.record({ game: "Duels", mode, opponent, result });
+      } catch {}
+    };
   }
 
   async handleChat(message: string): Promise<CommandResult> {
@@ -68,7 +76,26 @@ export class CommandRouter {
     if (command === "ptimer") return this.handleTimer(args);
     if (command === "pblacklist" || command === "pbl") return this.handleBlacklist(args);
     if (command === "pwho") return { handled: true, lines: this.session.rosterLines() };
-    if (command === "psession") return { handled: true, lines: this.session.summaryLines() };
+    if (command === "psession") {
+      return {
+        handled: true,
+        lines: [
+          ...this.session.summaryLines(),
+          ...this.sessionStats.summaryLines(this.startedAt),
+        ],
+      };
+    }
+    if (command === "pwin" || command === "pwins") {
+      return {
+        handled: true,
+        lines: [
+          "§6[Stats] §fthis session",
+          ...this.sessionStats.summaryLines(this.startedAt),
+          "§6[Stats] §fall time (from match log)",
+          ...this.sessionStats.summaryLines(),
+        ],
+      };
+    }
     if (command === "pping") return this.handlePing(args);
     if (command === "pstats") return this.handleStats(args);
     if (command === "pnick") return this.handleNick(args);
@@ -143,6 +170,7 @@ export class CommandRouter {
           "§e/preport <player> cheater|sniper|sus [reason] §7- report with latest replay",
           "§e/pdenick [nick realname] §7- denicked players / manual mapping",
           "§e/pduels [reset] §7- duels mode/phase/opponent/session",
+          "§e/pwin §7- win/loss session stats from match log",
         ],
       };
     }

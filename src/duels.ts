@@ -48,6 +48,7 @@ const modePatterns: [RegExp, DuelsMode][] = [
  * countdown/start messages, and end-of-game summaries.
  */
 export class DuelsTracker {
+  onResult?: (result: "win" | "loss", mode: DuelsMode, opponent?: string) => void;
   state: DuelsState = { mode: "Unknown", phase: "lobby" };
   sessionWins = 0;
   sessionLosses = 0;
@@ -81,18 +82,19 @@ export class DuelsTracker {
     const winner = plain.match(/winner[:\-]?\s*([A-Za-z0-9_]{1,16})/i);
     if (winner) {
       this.state.phase = "ended";
-      if (ownName && winner[1].toLowerCase() === ownName.toLowerCase()) {
-        this.sessionWins++;
-      } else {
-        this.sessionLosses++;
-      }
+      const won = Boolean(ownName && winner[1].toLowerCase() === ownName.toLowerCase());
+      if (won) this.sessionWins++;
+      else this.sessionLosses++;
+      this.onResult?.(won ? "win" : "loss", this.state.mode, this.state.opponent);
       this.state.lastEvent = `winner ${winner[1]}`;
       return this.state.lastEvent;
     }
     if (/you (won|lost) the (game|match|duel)/i.test(plain)) {
       this.state.phase = "ended";
-      if (/won/i.test(plain)) this.sessionWins++;
+      const won = /won/i.test(plain);
+      if (won) this.sessionWins++;
       else this.sessionLosses++;
+      this.onResult?.(won ? "win" : "loss", this.state.mode, this.state.opponent);
     }
     return undefined;
   }
