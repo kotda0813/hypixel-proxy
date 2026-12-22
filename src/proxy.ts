@@ -8,6 +8,7 @@ import { runInterceptors, type PacketInterceptor, type PacketMeta } from "./pipe
 
 export interface RunningProxy {
   close(): void;
+  commands(): CommandRouter;
 }
 
 export function startProxy(
@@ -25,6 +26,7 @@ export function startProxy(
   });
 
   let active: { user: Client; upstream: Client } | undefined;
+  let currentCommands = new CommandRouter();
 
   server.on("listening", () => {
     emitEvent({ type: "listening", host: config.listenHost, port: config.listenPort });
@@ -77,6 +79,7 @@ export function startProxy(
       (text) => sendLocalMessage(text),
       (message) => emitEvent({ type: "script_log", username: user.username, message }),
     );
+    currentCommands = commands;
     void commands.cheatDb.load().then(async () => {
       const urls = (process.env.PROXY_CHEAT_LIST_URLS ?? "")
         .split(",")
@@ -274,6 +277,7 @@ export function startProxy(
   });
 
   return {
+    commands: () => currentCommands,
     close() {
       active?.user.end("Proxy stopped");
       active?.upstream.end();
