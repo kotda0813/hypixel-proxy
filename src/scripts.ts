@@ -1,4 +1,6 @@
 import { readdir } from "node:fs/promises";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -39,6 +41,9 @@ export interface LoadedScript {
   file: string;
   commands: string[];
   error?: string;
+  enabled: boolean;
+  name?: string;
+  description?: string;
 }
 
 type CommandHandler = (args: string[]) => Promise<string[]>;
@@ -48,6 +53,31 @@ export class ScriptEngine {
   private chatHandlers: Array<(text: string) => void> = [];
   private packetHandlers = new Map<string, Array<(data: unknown) => void>>();
   loaded: LoadedScript[] = [];
+  private disabled = new Set<string>(
+    (() => {
+      try {
+        const path = process.env.PROXY_MODULES_STATE ?? "data/modules.json";
+        return existsSync(path)
+          ? ((JSON.parse(readFileSync(path, "utf8")) as { disabled?: string[] }).disabled ?? [])
+          : [];
+      } catch {
+        return [];
+      }
+    })(),
+  );
+
+  isEnabled(file: string): boolean {
+    return !this.disabled.has(file);
+  }
+
+  async setEnabled(file: string, enabled: boolean): Promise<void> {
+    if (enabled) this.disabled.delete(file);
+    else this.disabled.add(file);
+    const path = process.env.PROXY_MODULES_STATE ?? "data/modules.json";
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ disabled: [...this.disabled] }, null, 2));
+    await this.loadAll();
+  }
 
   constructor(
     readonly directory = process.env.PROXY_SCRIPTS_DIR ?? join(process.cwd(), "scripts"),
@@ -71,12 +101,17 @@ export class ScriptEngine {
     }
 
     for (const file of files) {
+      if (!this.isEnabled(file)) {
+        this.loaded.push({ file, commands: [], enabled: false });
+        continue;
+      }
       const before = new Set(this.commands.keys());
       try {
         const url = pathToFileURL(join(this.directory, file));
         url.searchParams.set("reload", String(Date.now()));
         const module = (await import(url.href)) as {
           default?: (api: ScriptApi) => void | Promise<void>;
+          meta?: { name?: string; description?: string };
         };
         if (typeof module.default !== "function") {
           throw new Error("script must default-export a function");
@@ -85,11 +120,15 @@ export class ScriptEngine {
         this.loaded.push({
           file,
           commands: [...this.commands.keys()].filter((name) => !before.has(name)),
+          enabled: true,
+          name: module.meta?.name,
+          description: module.meta?.description,
         });
       } catch (error) {
         this.loaded.push({
           file,
           commands: [],
+          enabled: true,
           error: error instanceof Error ? error.message : String(error),
         });
       }

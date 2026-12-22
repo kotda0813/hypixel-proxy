@@ -41,8 +41,8 @@ const yellow = `${ESC}33m`;
 const magenta = `${ESC}35m`;
 const inverse = `${ESC}7m`;
 
-export type TuiTab = "dashboard" | "settings" | "players" | "logs";
-export const tabs: TuiTab[] = ["dashboard", "settings", "players", "logs"];
+export type TuiTab = "dashboard" | "settings" | "modules" | "players" | "logs";
+export const tabs: TuiTab[] = ["dashboard", "settings", "modules", "players", "logs"];
 
 export interface TuiState {
   tab: TuiTab;
@@ -121,6 +121,24 @@ export function renderTui(
       "",
       `${dim}Space/Enter toggles the selected setting. Changes apply immediately.${reset}`,
     ];
+  } else if (state.tab === "modules") {
+    const modules = router.scripts.loaded;
+    const lines = modules.length
+      ? modules.map((mod, index) => {
+          const cursor = index === state.selected ? `${cyan}▶${reset}` : " ";
+          const value = mod.enabled ? `${green}ON ${reset}` : `${yellow}OFF${reset}`;
+          const label = mod.name ?? mod.file;
+          const detail = mod.error
+            ? `${yellow}error: ${mod.error}${reset}`
+            : `${dim}${mod.description ?? mod.commands.map((c) => `/${c}`).join(" ")}${reset}`;
+          return ` ${cursor} ${label.padEnd(24)} [${value}] ${detail}`;
+        })
+      : [` ${dim}no modules yet - drop .ts/.js files into scripts/${reset}`];
+    body = [
+      ...box("Modules (scripts/ - Space toggles, saved to data/modules.json)", lines, width),
+      "",
+      `${dim}Add a file to scripts/ and restart or /pscript reload. See docs/MODULES.md${reset}`,
+    ];
   } else if (state.tab === "players") {
     const players = [...router.session.roster.values()]
       .filter((player) => player.name)
@@ -157,11 +175,11 @@ export function handleKey(state: TuiState, key: string): boolean {
   } else if (key === "\x1b[D") {
     state.tab = tabs[(tabIndex - 1 + tabs.length) % tabs.length];
     state.selected = 0;
-  } else if (key === "1" || key === "2" || key === "3" || key === "4") {
+  } else if (["1","2","3","4","5"].includes(key)) {
     state.tab = tabs[Number(key) - 1];
     state.selected = 0;
   } else if (key === "\x1b[B" || key === "j") {
-    state.selected = Math.min(settingKeys.length - 1, state.selected + 1);
+    state.selected = Math.min(24, state.selected + 1);
   } else if (key === "\x1b[A" || key === "k") {
     state.selected = Math.max(0, state.selected - 1);
   } else if ((key === " " || key === "\r" || key === "\n") && state.tab === "settings") {
@@ -213,6 +231,16 @@ export function startTui(
   const timer = setInterval(draw, 1000);
 
   stdin.on("data", (key: string) => {
+    if ((key === " " || key === "\r" || key === "\n") && state.tab === "modules") {
+      const mod = getRouter().scripts.loaded[state.selected];
+      if (mod) {
+        void getRouter().scripts.setEnabled(mod.file, !mod.enabled).then(() => {
+          state.logs.push(`module ${mod.file} ${mod.enabled ? "disabled" : "enabled"}`);
+          draw();
+        });
+      }
+      return;
+    }
     const before = JSON.stringify(state.settings);
     if (handleKey(state, key)) {
       clearInterval(timer);
