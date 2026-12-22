@@ -2,6 +2,7 @@
   "dependencies": {
     "discord.js": "^14.28.1",
     "minecraft-protocol": "^1.44.0",
+    "prismarine-auth": "^3.1.1",
     "prismarine-chunk": "^1.41.0",
     "vec3": "^0.2.0"
   },
