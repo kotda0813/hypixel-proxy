@@ -29,6 +29,10 @@ Early MVP. The current build provides:
 - Test mode: run with `--test` and a built-in Fake Hypixel (Mini Castle
   map, strict anticheat, nick/duels scenarios) starts automatically;
   connect Minecraft 1.8.9 to `127.0.0.1:25565` with an offline account
+- Win/loss session stats (`/pwin`, `/psession`): match results are
+  appended to `data/match-log.jsonl` and stats (W/L, win rate, streaks,
+  per-mode, recent matches) are computed from the log, so they survive
+  restarts; also shown on the TUI dashboard
 - Duels module (`/pduels`): mode/phase/opponent detection from
   chat/scoreboard, session W/L, opponent stats when an API key is set
 - Terminal GUI (TUI): run the binary and a full-screen dashboard opens
