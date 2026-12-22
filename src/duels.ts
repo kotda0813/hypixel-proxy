@@ -57,6 +57,7 @@ export class DuelsTracker {
     const plain = text.replace(/§[0-9a-fk-or]/gi, "");
     for (const [pattern, mode] of modePatterns) {
       if (pattern.test(plain) && /duel/i.test(plain)) {
+        // Real Hypixel start banner: "Classic Duel" / "UHC Duel" etc.
         this.state.mode = mode;
       }
     }
@@ -71,15 +72,34 @@ export class DuelsTracker {
       }
       return `opponent ${joined[1]}`;
     }
-    if (/the game starts in|starting in \d/i.test(plain)) {
+    if (/the game starts in [2-9]|starting in [2-9]/i.test(plain)) {
       this.state.phase = "pregame";
+    }
+    // Real Hypixel: countdown ends with "The game starts in 1 second!"
+    // followed by "<Mode> Duel" / "Eliminate your opponents!" and
+    // "Opponent: [RANK] Name".
+    const opponentLine = plain.match(/^Opponent:\s*(?:\[[^\]]+\]\s*)?([A-Za-z0-9_]{1,16})/);
+    if (opponentLine) {
+      this.state.opponent = opponentLine[1];
+      this.state.phase = "live";
+      this.state.startedAt = now;
+      return `opponent ${opponentLine[1]}`;
+    }
+    if (/eliminate your opponents/i.test(plain)) {
+      this.state.phase = "live";
+      this.state.startedAt = now;
+      return "match live";
     }
     if (/^fight!|the game has started|match started/i.test(plain)) {
       this.state.phase = "live";
       this.state.startedAt = now;
       return "match live";
     }
-    const winner = plain.match(/winner[:\-]?\s*([A-Za-z0-9_]{1,16})/i);
+    // Real Hypixel end banner: "[MVP+] Name [VIP+] Name WINNER!" and
+    // "<Mode> Duel - 00:21". Fall back to "Winner: Name".
+    const winner =
+      plain.match(/([A-Za-z0-9_]{1,16})\s+WINNER!/) ??
+      plain.match(/winner[:\-]?\s*([A-Za-z0-9_]{1,16})/i);
     if (winner) {
       this.state.phase = "ended";
       const won = Boolean(ownName && winner[1].toLowerCase() === ownName.toLowerCase());
