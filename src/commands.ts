@@ -8,8 +8,11 @@ import { Blacklist } from "./blacklist.ts";
 import { LagMonitor, formatLagGraph, formatLagSnapshot } from "./lag.ts";
 import { NickChecker, type PossibleNick } from "./nick-checker.ts";
 import { SessionTracker } from "./session.ts";
+import { TabTags, type ManualTag } from "./tab-tags.ts";
 import { StatsService, formatPlayerStats } from "./stats.ts";
 import { TimerManager } from "./timers.ts";
+import { ScriptEngine } from "./scripts.ts";
+import { CheatDb, type CheatTag } from "./cheat-db.ts";
 
 export interface CommandResult {
   handled: boolean;
@@ -23,6 +26,9 @@ export class CommandRouter {
 
   readonly timers: TimerManager;
   readonly nickChecker: NickChecker;
+  readonly tabTags = new TabTags();
+  readonly scripts: ScriptEngine;
+  readonly cheatDb = new CheatDb();
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -32,9 +38,12 @@ export class CommandRouter {
     readonly stats = new StatsService(),
     onTimerExpire: (name: string) => void = () => {},
     onPossibleNick: (nick: PossibleNick) => void = () => {},
+    onScriptMessage: (text: string) => void = () => {},
+    onScriptLog: (message: string) => void = () => {},
   ) {
     this.timers = new TimerManager((timer) => onTimerExpire(timer.name));
     this.nickChecker = new NickChecker(onPossibleNick);
+    this.scripts = new ScriptEngine(undefined, onScriptMessage, onScriptLog);
   }
 
   async handleChat(message: string): Promise<CommandResult> {
@@ -56,6 +65,12 @@ export class CommandRouter {
     if (command === "pping") return this.handlePing(args);
     if (command === "pstats") return this.handleStats(args);
     if (command === "pnick") return this.handleNick(args);
+    if (command === "ptab") return this.handleTab(args);
+    if (command === "ptag") return this.handleTag(args);
+    if (command === "pscript") return this.handleScript(args);
+    if (command === "pdb") return this.handleCheatDb(args);
+    const scriptLines = await this.scripts.runCommand(command, args);
+    if (scriptLines !== undefined) return { handled: true, lines: scriptLines };
     return pass;
   }
 
@@ -83,6 +98,11 @@ export class CommandRouter {
           "§e/pstats <player> §7- Hypixel stats (API key required)",
           "§e/pnick §7- possible nicks detected in this lobby",
           "§e/pnick on|off|reset|check <player>",
+          "§e/ptab on|off §7- cheat/blacklist/nick/stats tags in tab list",
+          "§e/ptag <player> cheater|sniper|sus|legit|friend|clear",
+          "§e/pscript list|reload §7- user scripts from ./scripts",
+          "§e/pdb add <player> cheater|sniper|sus|legit|friend [reason]",
+          "§e/pdb list|check <player>|remove <player>|stats|export|import <url>",
         ],
       };
     }
@@ -279,6 +299,120 @@ export class CommandRouter {
       };
     }
     return { handled: true, lines: ["§c[Nick] usage: /pnick [list|on|off|reset|check <player>]"] };
+  }
+
+  private handleTab(args: string[]): CommandResult {
+    const [subcommand] = args;
+    if (subcommand === "on" || subcommand === "off") {
+      this.tabTags.enabled = subcommand === "on";
+      return { handled: true, lines: [`§6[Tab] §ftags §e${subcommand}`] };
+    }
+    return {
+      handled: true,
+      lines: [
+        `§6[Tab] §ftags ${this.tabTags.enabled ? "§aon" : "§coff"} §7- shows [CHEATER]/[SNIPER]/[BLACKLIST]/[NICK?]/[FKDR] in tab list`,
+        "§7Tag players with /ptag <player> cheater|sniper|sus|legit|friend|clear",
+      ],
+    };
+  }
+
+  private handleTag(args: string[]): CommandResult {
+    const [name, tag] = args;
+    if (!name || !tag) {
+      const tags = this.tabTags.listTags();
+      return {
+        handled: true,
+        lines: tags.length
+          ? tags.map((entry) => `§6[Tag] §f${entry.name} §e${entry.tag}`)
+          : ["§6[Tag] §fno manual tags. Usage: /ptag <player> cheater|sniper|sus|legit|friend|clear"],
+      };
+    }
+    if (tag === "clear") {
+      this.tabTags.removeTag(name);
+      return { handled: true, lines: [`§6[Tag] §f${name} tag cleared`] };
+    }
+    const valid: ManualTag[] = ["cheater", "sniper", "sus", "legit", "friend"];
+    if (!valid.includes(tag as ManualTag)) {
+      return { handled: true, lines: ["§c[Tag] usage: /ptag <player> cheater|sniper|sus|legit|friend|clear"] };
+    }
+    this.tabTags.setTag(name, tag as ManualTag);
+    return { handled: true, lines: [`§6[Tag] §f${name} tagged §e${tag} §7(shows in tab list)`] };
+  }
+
+  private async handleScript(args: string[]): Promise<CommandResult> {
+    if (args[0] === "reload") {
+      await this.scripts.loadAll();
+      return { handled: true, lines: ["§6[Script] §freloaded", ...this.scripts.summaryLines()] };
+    }
+    return { handled: true, lines: this.scripts.summaryLines() };
+  }
+
+  private async handleCheatDb(args: string[]): Promise<CommandResult> {
+    const [subcommand, name, tag, ...rest] = args;
+    if (!subcommand || subcommand === "list") {
+      return { handled: true, lines: this.cheatDb.lines() };
+    }
+    if (subcommand === "stats") {
+      const counts = this.cheatDb.stats();
+      return {
+        handled: true,
+        lines: [
+          `§6[CheatDB] §ftotal §e${this.cheatDb.size} §7cheater=${counts.cheater} sniper=${counts.sniper} sus=${counts.sus} legit=${counts.legit} friend=${counts.friend}`,
+        ],
+      };
+    }
+    if (subcommand === "add") {
+      const valid: CheatTag[] = ["cheater", "sniper", "sus", "legit", "friend"];
+      if (!name || !valid.includes(tag as CheatTag)) {
+        return { handled: true, lines: ["§c[CheatDB] usage: /pdb add <player> cheater|sniper|sus|legit|friend [reason]"] };
+      }
+      const entry = this.cheatDb.add({ name, tag: tag as CheatTag, reason: rest.join(" ") || undefined });
+      await this.cheatDb.save().catch(() => {});
+      return { handled: true, lines: [`§6[CheatDB] §f${entry.name} -> §e${entry.tag} §7(saved, shows in tab)`] };
+    }
+    if (subcommand === "remove") {
+      if (!name) return { handled: true, lines: ["§c[CheatDB] usage: /pdb remove <player>"] };
+      const removed = this.cheatDb.remove(name);
+      await this.cheatDb.save().catch(() => {});
+      return { handled: true, lines: [`§6[CheatDB] §f${name} ${removed ? "removed" : "not found"}`] };
+    }
+    if (subcommand === "check") {
+      if (!name) return { handled: true, lines: ["§c[CheatDB] usage: /pdb check <player>"] };
+      const entry = this.cheatDb.get(name);
+      return {
+        handled: true,
+        lines: entry
+          ? [
+              `§6[CheatDB] §f${entry.name} §e${entry.tag} §7confidence ${entry.confidence}% via ${entry.source}`,
+              ...(entry.reason ? [`§7reason: ${entry.reason}`] : []),
+              ...(entry.evidence ? [`§7evidence: ${entry.evidence}`] : []),
+            ]
+          : [`§6[CheatDB] §f${name} §7not in database`],
+      };
+    }
+    if (subcommand === "export") {
+      await this.cheatDb.save().catch(() => {});
+      return {
+        handled: true,
+        lines: [`§6[CheatDB] §fexported ${this.cheatDb.size} entries to §e${this.cheatDb.filePath}`],
+      };
+    }
+    if (subcommand === "import") {
+      const url = name;
+      if (!url || !/^https:\/\//.test(url)) {
+        return { handled: true, lines: ["§c[CheatDB] usage: /pdb import <https-url-to-json>"] };
+      }
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const merged = this.cheatDb.importJson(await response.text(), url);
+        await this.cheatDb.save().catch(() => {});
+        return { handled: true, lines: [`§6[CheatDB] §fimported/merged §e${merged} §fentries`] };
+      } catch (error) {
+        return { handled: true, lines: [`§c[CheatDB] import failed: ${error instanceof Error ? error.message : error}`] };
+      }
+    }
+    return { handled: true, lines: ["§c[CheatDB] usage: /pdb list|add|remove|check|stats|export|import"] };
   }
 
   private async handleStats(args: string[]): Promise<CommandResult> {

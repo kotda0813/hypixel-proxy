@@ -74,8 +74,17 @@ export function startProxy(
         sendLocalMessage(
           `§d[Nick] §fPossible nick joined §7(${nick.lobbyCount ?? "?"})`,
         ),
+      (text) => sendLocalMessage(text),
+      (message) => emitEvent({ type: "script_log", username: user.username, message }),
     );
+    void commands.cheatDb.load();
+    void commands.scripts.loadAll().then((loaded) => {
+      if (loaded.length) {
+        emitEvent({ type: "scripts_loaded", username: user.username, count: loaded.length });
+      }
+    });
     const alertedBlacklist = new Set<string>();
+    let lastTabRefresh = 0;
 
     upstream.once("login", () => {
       upstreamReady = true;
@@ -93,7 +102,11 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb)(\s|$)/i.test(message.trim())) {
+            return;
+          }
+          const scriptCommand = message.trim().slice(1).split(/\s+/)[0]?.toLowerCase();
+          if (scriptCommand && commands.scripts.hasCommand(scriptCommand)) {
             return;
           }
         }
@@ -130,11 +143,13 @@ export function startProxy(
       else user.writeRaw(buffer);
 
       commands.session.observeClientbound(meta.name, data, buffer.length);
+      commands.scripts.emitPacket(meta.name, data);
       if (meta.name === "chat" && data && typeof data === "object") {
         const plain = chatComponentToPlain((data as { message?: unknown }).message);
         if (plain) {
           detectFromText(plain, commands.castle);
           commands.nickChecker.observeChat(plain, user.username);
+          commands.scripts.emitChat(plain);
         }
       }
       if (meta.name.startsWith("scoreboard_")) {
@@ -144,6 +159,15 @@ export function startProxy(
       }
       for (const player of commands.session.roster.values()) {
         if (!player.name || alertedBlacklist.has(player.uuid)) continue;
+        const dbEntry = commands.cheatDb.get(player.name);
+        if (dbEntry && (dbEntry.tag === "cheater" || dbEntry.tag === "sniper")) {
+          alertedBlacklist.add(player.uuid);
+          sendLocalMessage(
+            `§c[CheatDB] §f${player.name} §e${dbEntry.tag} §7${dbEntry.confidence}% via ${dbEntry.source}` +
+              (dbEntry.reason ? ` §7- ${dbEntry.reason}` : ""),
+          );
+          continue;
+        }
         const entry = commands.blacklist.get(player.name);
         if (entry) {
           alertedBlacklist.add(player.uuid);
@@ -157,6 +181,29 @@ export function startProxy(
           .map((player) => player.name)
           .filter((name): name is string => Boolean(name)),
       );
+      const now = Date.now();
+      if (meta.name === "player_info" || now - lastTabRefresh > 3000) {
+        lastTabRefresh = now;
+        const packet = commands.tabTags.buildPacket(commands.session.roster.values(), {
+          isBlacklisted: (name) => Boolean(commands.blacklist.get(name)),
+          isPossibleNick: (name) =>
+            commands.nickChecker.possibleNicks.some(
+              (nick) => nick.name.toLowerCase() === name.toLowerCase(),
+            ),
+          cachedStats: (name) => commands.stats.peekCached(name),
+          dbTag: (name) => {
+            const entry = commands.cheatDb.get(name);
+            return entry ? { tag: entry.tag, confidence: entry.confidence } : undefined;
+          },
+        });
+        if (packet) {
+          try {
+            user.write("player_info", packet);
+          } catch {
+            // Tab tags are cosmetic; never break relaying.
+          }
+        }
+      }
       const spike = commands.lag.observePacket(meta.name, data);
       if (spike && commands.lagAlerts) {
         const tps =

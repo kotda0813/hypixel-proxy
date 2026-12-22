@@ -44,6 +44,11 @@ export class StatsService {
     return promise;
   }
 
+  peekCached(name: string): PlayerStats | undefined {
+    const cached = this.cache.get(name.toLowerCase());
+    return cached && cached.expiresAt > Date.now() ? cached.stats : undefined;
+  }
+
   clearCache(): void {
     this.cache.clear();
   }
