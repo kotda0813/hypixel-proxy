@@ -1,6 +1,8 @@
 {
   "dependencies": {
-    "minecraft-protocol": "^1.44.0"
+    "minecraft-protocol": "^1.44.0",
+    "prismarine-chunk": "^1.41.0",
+    "vec3": "^0.2.0"
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",
