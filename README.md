@@ -42,6 +42,11 @@ Early MVP. The current build provides:
   approve/reject buttons, automatic `list.json` publishing to GitHub, and
   proxy auto-sync via `PROXY_CHEAT_LIST_URLS` or `/pdb sync`.
   See [discord-bot/README.md](discord-bot/README.md)
+- Replay capture + auto-review (`/preplay`, `/preport`): replay IDs are
+  captured automatically from end-of-game chat click events and attached
+  to reports; a heuristic scorer (replay, evidence, extreme stats,
+  alt-like level, nick, repeat reports) auto-approves only above a high
+  threshold and leaves the rest to moderators
 
 Duels detection, keyless stats providers, tablist rendering, and the Tauri
 launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).
