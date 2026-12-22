@@ -214,24 +214,6 @@ client.on("interactionCreate", async (interaction) => {
       },
       Number(process.env.AUTO_APPROVE_SCORE ?? 101),
     );
-    if (review.verdict === "auto-approve") {
-      const entry = db.add({
-        name,
-        tag,
-        reason,
-        evidence,
-        source: `discord:${interaction.user.username}`,
-        confidence: review.score,
-      });
-      const published = await publishList().catch(
-        (error) => `publish error: ${error.message}`,
-      );
-      await interaction.reply(
-        `🤖 Auto-approved **${entry.name}** as **${entry.tag}** ` +
-          `(score ${review.score}/100, ${published})\n${review.reasons.join("\n")}`,
-      );
-      return;
-    }
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     pending.set(id, { name, tag, reason, evidence, reporter: interaction.user.username });
 
@@ -246,7 +228,7 @@ client.on("interactionCreate", async (interaction) => {
           { name: "Reason", value: reason ?? "-" },
           { name: "Evidence", value: evidence ?? "-" },
           {
-            name: "Auto-review",
+            name: "Review score (reference)",
             value: `${review.score}/100 ${review.verdict}\n${review.reasons.join("\n")}`,
           },
         );
