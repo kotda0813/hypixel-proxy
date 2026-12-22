@@ -26,6 +26,9 @@ Early MVP. The current build provides:
 - Local blacklist with lobby alerts (`/pblacklist`)
 - Hypixel stats lookup with cache (`/pstats <player>`, requires `HYPIXEL_API_KEY`)
 - ASCII TPS graph (`/lag graph`)
+- Denick (`/pdenick`): nicked players who kept their own skin reveal
+  their real account through the signed texture payload in player_info;
+  manual nick→real mappings also supported
 - Possible-nick detection (`/pnick`): compares lobby join announcements
   against the tablist roster and alerts when a joined name is missing
 - Tab-list tags (`/ptab`, `/ptag`): OneClient-style `[CHEATER]`,
@@ -42,11 +45,11 @@ Early MVP. The current build provides:
   approve/reject buttons, automatic `list.json` publishing to GitHub, and
   proxy auto-sync via `PROXY_CHEAT_LIST_URLS` or `/pdb sync`.
   See [discord-bot/README.md](discord-bot/README.md)
-- Replay capture + auto-review (`/preplay`, `/preport`): replay IDs are
+- Replay capture + review score (`/preplay`, `/preport`): replay IDs are
   captured automatically from end-of-game chat click events and attached
-  to reports; a heuristic scorer (replay, evidence, extreme stats,
-  alt-like level, nick, repeat reports) auto-approves only above a high
-  threshold and leaves the rest to moderators
+  to reports; a heuristic score (replay, evidence, extreme stats,
+  alt-like level, nick, repeat reports) is shown to moderators as a
+  reference. Approval is always manual
 
 Duels detection, keyless stats providers, tablist rendering, and the Tauri
 launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).
