@@ -16,3 +16,20 @@ describe("DuelsTracker", () => {
     expect(duels.state.phase).toBe("ended");
   });
 });
+
+describe("DuelsTracker real Hypixel formats", () => {
+  test("classic duel banner, opponent line, winner banner", () => {
+    const duels = new DuelsTracker();
+    duels.observeText("NetUserGet has joined (1/2)!", "Me");
+    duels.observeText("The game starts in 5 seconds!", "Me");
+    expect(duels.state.phase).toBe("pregame");
+    duels.observeText("Classic Duel", "Me");
+    expect(duels.state.mode).toBe("Classic");
+    duels.observeText("Eliminate your opponents!", "Me");
+    expect(duels.state.phase).toBe("live");
+    duels.observeText("Opponent: [VIP+] RivalPlayer", "Me");
+    expect(duels.state.opponent).toBe("RivalPlayer");
+    duels.observeText("[MVP+] Me [VIP+] RivalPlayer WINNER!", "Me");
+    expect(duels.sessionLosses).toBe(1);
+  });
+});
