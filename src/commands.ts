@@ -15,6 +15,7 @@ import { ScriptEngine } from "./scripts.ts";
 import { CheatDb, type CheatTag } from "./cheat-db.ts";
 import { ReplayTracker } from "./replay.ts";
 import { Denicker } from "./denick.ts";
+import { DuelsTracker } from "./duels.ts";
 import { reviewReport } from "./review.ts";
 
 export interface CommandResult {
@@ -34,6 +35,7 @@ export class CommandRouter {
   readonly cheatDb = new CheatDb();
   readonly replays = new ReplayTracker();
   readonly denicker = new Denicker();
+  readonly duels = new DuelsTracker();
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -76,6 +78,26 @@ export class CommandRouter {
     if (command === "pdb") return this.handleCheatDb(args);
     if (command === "preplay") return { handled: true, lines: this.replays.lines() };
     if (command === "preport") return this.handleReport(args);
+    if (command === "pduels") {
+      if (args[0] === "reset") {
+        this.duels.reset();
+        return { handled: true, lines: ["§6[Duels] §freset"] };
+      }
+      this.duels.inferOpponent(
+        [...this.session.roster.values()].map((player) => player.name ?? ""),
+      );
+      const lines = this.duels.summaryLines();
+      const opponent = this.duels.state.opponent;
+      if (opponent && this.stats.configured) {
+        try {
+          const stats = await this.stats.lookup(opponent);
+          lines.push(
+            `§6[Duels] §f${opponent} §7level=${stats.networkLevel ?? "?"} WLR=${stats.duelsWlr?.toFixed(2) ?? "?"}`,
+          );
+        } catch {}
+      }
+      return { handled: true, lines };
+    }
     if (command === "pdenick") {
       if (args[0] && args[1]) {
         this.denicker.setManual(args[0], args[1]);
@@ -120,6 +142,7 @@ export class CommandRouter {
           "§e/preplay §7- captured replay IDs (auto at game end)",
           "§e/preport <player> cheater|sniper|sus [reason] §7- report with latest replay",
           "§e/pdenick [nick realname] §7- denicked players / manual mapping",
+          "§e/pduels [reset] §7- duels mode/phase/opponent/session",
         ],
       };
     }

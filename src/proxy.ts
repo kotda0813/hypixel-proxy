@@ -49,6 +49,13 @@ export function startProxy(
       username: user.username,
       version: config.minecraftVersion,
       auth: config.upstreamAuth,
+      onMsaCode: (data: { user_code?: string; verification_uri?: string; message?: string }) => {
+        const message =
+          data.message ??
+          `Microsoft login: open ${data.verification_uri ?? "https://microsoft.com/link"} and enter code ${data.user_code ?? ""}`;
+        emitEvent({ type: "msa_code", username: user.username, message });
+        sendLocalMessage(`§6[Login] §f${message}`);
+      },
       keepAlive: false,
       hideErrors: true,
     });
@@ -125,7 +132,7 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport|pdenick)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport|pdenick|pduels)(\s|$)/i.test(message.trim())) {
             return;
           }
           const scriptCommand = message.trim().slice(1).split(/\s+/)[0]?.toLowerCase();
@@ -184,6 +191,8 @@ export function startProxy(
         }
         if (plain) {
           detectFromText(plain, commands.castle);
+          const duelsEvent = commands.duels.observeText(plain, user.username);
+          if (duelsEvent) sendLocalMessage(`§6[Duels] §f${duelsEvent}`);
           commands.nickChecker.observeChat(plain, user.username);
           commands.scripts.emitChat(plain);
         }

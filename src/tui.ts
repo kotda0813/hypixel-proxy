@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { CommandRouter } from "./commands.ts";
 import type { ProxyConfig } from "./config.ts";
 import { formatLagSnapshot } from "./lag.ts";
+import { setEventSink } from "./events.ts";
 
 export interface TuiSettings {
   tabTags: boolean;
@@ -195,6 +196,14 @@ export function startTui(
   stdin.setEncoding("utf8");
   stdout.write(`${ESC}?1049h${ESC}?25l`); // alternate screen, hide cursor
 
+  setEventSink((line, event) => {
+    state.logs.push(line);
+    if (state.logs.length > 200) state.logs.shift();
+    if (event.type === "msa_code") {
+      state.tab = "logs";
+      state.logs.push(">>> " + event.message);
+    }
+  });
   const draw = () => {
     const width = Math.min(100, Math.max(60, stdout.columns ?? 80));
     stdout.write(`${ESC}H${ESC}2J${renderTui(state, getRouter(), config, width)}\n`);

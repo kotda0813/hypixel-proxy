@@ -4,6 +4,7 @@ import type { Client } from "minecraft-protocol";
 
 interface ChunkLike {
   setBlockType(pos: Vec3, id: number): void;
+  setBlockData(pos: Vec3, data: number): void;
   setSkyLight(pos: Vec3, light: number): void;
   setBiome(pos: Vec3, biome: number): void;
   getMask(): number;
@@ -87,7 +88,8 @@ function blockAt(x: number, y: number, z: number): number {
       if (dx === 4 && dz === 4 && y > floorY && y <= floorY + 9) return baseBlock;
       if (dx <= 4 && dz === 4 && y === floorY + 8) return BLOCK.brick;
       if (dx === 4 && dz <= 4 && y === floorY + 8) return BLOCK.brick;
-      if (x === centerX && z === centerZ && y === floorY + 8) return BLOCK.bed;
+      if ((x === centerX || x === centerX + 1) && z === centerZ && y === floorY + 8)
+        return BLOCK.bed;
       // Stairs up to each bed platform.
       if (z === centerZ && y > floorY && y <= floorY + 7) {
         const stairX = centerX - side * (11 - (y - floorY));
@@ -135,6 +137,18 @@ function blockAt(x: number, y: number, z: number): number {
   return 0;
 }
 
+function blockDataAt(x: number, y: number, z: number, block: number): number {
+  // Wool team colors: red=14, blue=11.
+  if (block === BLOCK.wool) return x < 0 ? 14 : 11;
+  // Bed: head half needs the 0x8 flag; foot is plain. Single-block beds
+  // render broken/invisible, so beds occupy two blocks along +x.
+  if (block === BLOCK.bed) {
+    const isHead = TEST_MAP.beds.some((bed) => bed.x + 1 === x && bed.y === y && bed.z === z);
+    return isHead ? 8 : 0;
+  }
+  return 0;
+}
+
 export function buildTestMapChunks() {
   const chunks = [];
   for (let chunkX = -2; chunkX <= 1; chunkX++) {
@@ -146,8 +160,14 @@ export function buildTestMapChunks() {
           const worldZ = chunkZ * 16 + localZ;
           for (let y = 0; y < 256; y++) {
             const block = blockAt(worldX, y, worldZ);
-            if (block !== 0) chunk.setBlockType(new Vec3(localX, y, localZ), block);
-            chunk.setSkyLight(new Vec3(localX, y, localZ), 15);
+            if (block !== 0) {
+              chunk.setBlockType(new Vec3(localX, y, localZ), block);
+              const data = blockDataAt(worldX, y, worldZ, block);
+              if (data !== 0) chunk.setBlockData(new Vec3(localX, y, localZ), data);
+            }
+            // Only light the playable band; lighting all 256 heights made
+            // every chunk section "present" (196KB/chunk) and broke rendering.
+            if (y >= 60 && y <= 95) chunk.setSkyLight(new Vec3(localX, y, localZ), 15);
           }
           chunk.setBiome(new Vec3(localX, 0, localZ), 1);
         }

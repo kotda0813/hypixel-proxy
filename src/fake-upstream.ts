@@ -150,6 +150,10 @@ export function startFakeUpstream(options: FakeUpstreamOptions = {}): RunningFak
     // Nick-checker scenario: CastleMate is in the tablist, the other is not.
     setTimeout(() => sendChatTo(client, "§eCastleMate has joined (14/16)!"), 900).unref?.();
     setTimeout(() => sendChatTo(client, "§eMysteriousPlayer has joined (15/16)!"), 1200).unref?.();
+    // Duels scenario for /pduels.
+    setTimeout(() => sendChatTo(client, "§6UHC Duels"), 1500).unref?.();
+    setTimeout(() => sendChatTo(client, "§eFakeOpponent has joined (2/2)!"), 1800).unref?.();
+    setTimeout(() => sendChatTo(client, "§aThe game has started!"), 2100).unref?.();
 
     (client as unknown as EventEmitter).on("packet", (data: unknown, meta: { name: string }) => {
       const violations = anticheat.observe(meta.name, data);
