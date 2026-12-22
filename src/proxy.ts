@@ -5,6 +5,7 @@ import { chatComponentToPlain } from "./text.ts";
 import type { ProxyConfig } from "./config.ts";
 import { emitEvent } from "./events.ts";
 import { AUTH_CACHE_DIR, savedUsername } from "./preauth.ts";
+import { applySettings, loadSettings } from "./tui.ts";
 import { runInterceptors, type PacketInterceptor, type PacketMeta } from "./pipeline.ts";
 
 export interface RunningProxy {
@@ -88,6 +89,7 @@ export function startProxy(
       (text) => sendLocalMessage(text),
       (message) => emitEvent({ type: "script_log", username: user.username, message }),
     );
+    applySettings(commands, loadSettings());
     currentCommands = commands;
     void commands.cheatDb.load().then(async () => {
       const urls = (process.env.PROXY_CHEAT_LIST_URLS ?? "")
@@ -110,6 +112,7 @@ export function startProxy(
       const timer = setInterval(sync, 10 * 60 * 1000);
       user.once("end", () => clearInterval(timer));
     });
+    commands.scripts.watchDirectory();
     void commands.scripts.loadAll().then((loaded) => {
       if (loaded.length) {
         emitEvent({ type: "scripts_loaded", username: user.username, count: loaded.length });

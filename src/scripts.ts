@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -187,6 +187,22 @@ export class ScriptEngine {
         }
       }
     }
+  }
+
+  /** Watch the modules directory and hot-reload on changes. */
+  watchDirectory(): void {
+    if (!existsSync(this.directory)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      watch(this.directory, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          void this.loadAll().then(() =>
+            this.log(`[modules] hot-reloaded (${this.loaded.length} modules)`),
+          );
+        }, 300);
+      }).unref?.();
+    } catch {}
   }
 
   summaryLines(): string[] {
