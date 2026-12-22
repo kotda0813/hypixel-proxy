@@ -26,6 +26,8 @@ Early MVP. The current build provides:
 - Local blacklist with lobby alerts (`/pblacklist`)
 - Hypixel stats lookup with cache (`/pstats <player>`, requires `HYPIXEL_API_KEY`)
 - ASCII TPS graph (`/lag graph`)
+- Possible-nick detection (`/pnick`): compares lobby join announcements
+  against the tablist roster and alerts when a joined name is missing
 
 Duels detection, keyless stats providers, tablist rendering, and the Tauri
 launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).
