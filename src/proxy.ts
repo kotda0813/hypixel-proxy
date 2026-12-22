@@ -122,7 +122,7 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport|pdenick)(\s|$)/i.test(message.trim())) {
             return;
           }
           const scriptCommand = message.trim().slice(1).split(/\s+/)[0]?.toLowerCase();
@@ -163,6 +163,13 @@ export function startProxy(
       else user.writeRaw(buffer);
 
       commands.session.observeClientbound(meta.name, data, buffer.length);
+      if (meta.name === "player_info") {
+        for (const denicked of commands.denicker.observePlayerInfo(data)) {
+          sendLocalMessage(
+            `§6[Denick] §e${denicked.displayedName} §7is §f${denicked.realName}`,
+          );
+        }
+      }
       commands.scripts.emitPacket(meta.name, data);
       if (meta.name === "chat" && data && typeof data === "object") {
         const plain = chatComponentToPlain((data as { message?: unknown }).message);

@@ -14,6 +14,7 @@ import { TimerManager } from "./timers.ts";
 import { ScriptEngine } from "./scripts.ts";
 import { CheatDb, type CheatTag } from "./cheat-db.ts";
 import { ReplayTracker } from "./replay.ts";
+import { Denicker } from "./denick.ts";
 import { reviewReport } from "./review.ts";
 
 export interface CommandResult {
@@ -32,6 +33,7 @@ export class CommandRouter {
   readonly scripts: ScriptEngine;
   readonly cheatDb = new CheatDb();
   readonly replays = new ReplayTracker();
+  readonly denicker = new Denicker();
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -74,6 +76,13 @@ export class CommandRouter {
     if (command === "pdb") return this.handleCheatDb(args);
     if (command === "preplay") return { handled: true, lines: this.replays.lines() };
     if (command === "preport") return this.handleReport(args);
+    if (command === "pdenick") {
+      if (args[0] && args[1]) {
+        this.denicker.setManual(args[0], args[1]);
+        return { handled: true, lines: [`§6[Denick] §e${args[0]} §7→ §f${args[1]} §7(manual)`] };
+      }
+      return { handled: true, lines: this.denicker.lines() };
+    }
     const scriptLines = await this.scripts.runCommand(command, args);
     if (scriptLines !== undefined) return { handled: true, lines: scriptLines };
     return pass;
@@ -110,6 +119,7 @@ export class CommandRouter {
           "§e/pdb list|check <player>|remove <player>|stats|export|import <url>",
           "§e/preplay §7- captured replay IDs (auto at game end)",
           "§e/preport <player> cheater|sniper|sus [reason] §7- report with latest replay",
+          "§e/pdenick [nick realname] §7- denicked players / manual mapping",
         ],
       };
     }
