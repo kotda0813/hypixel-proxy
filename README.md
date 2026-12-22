@@ -28,6 +28,16 @@ Early MVP. The current build provides:
 - ASCII TPS graph (`/lag graph`)
 - Possible-nick detection (`/pnick`): compares lobby join announcements
   against the tablist roster and alerts when a joined name is missing
+- Tab-list tags (`/ptab`, `/ptag`): OneClient-style `[CHEATER]`,
+  `[SNIPER]`, `[BLACKLIST]`, `[NICK?]`, and cached `[FKDR]`/`[WLR]`
+  labels appended to names in the tab list (local display only)
+- User scripts (`/pscript list|reload`): drop TypeScript/JavaScript files
+  into `./scripts/` to add custom commands and chat/packet handlers.
+  See [docs/SCRIPTS.md](docs/SCRIPTS.md) and `scripts/example.ts`
+- Self-hosted cheat-info database (`/pdb`): local JSON list with tags,
+  reasons, evidence, confidence, and expiry; export/import JSON lists to
+  share or merge (for example from a GitHub raw URL). Tab tags and lobby
+  alerts read from it. See `data/cheat-list.example.json`
 
 Duels detection, keyless stats providers, tablist rendering, and the Tauri
 launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).
