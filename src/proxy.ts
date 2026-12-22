@@ -70,6 +70,10 @@ export function startProxy(
       undefined,
       undefined,
       (name) => sendLocalMessage(`§6[Timer] §e${name} §ffinished`, 2),
+      (nick) =>
+        sendLocalMessage(
+          `§d[Nick] §fPossible nick joined §7(${nick.lobbyCount ?? "?"})`,
+        ),
     );
     const alertedBlacklist = new Set<string>();
 
@@ -89,7 +93,7 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick)(\s|$)/i.test(message.trim())) {
             return;
           }
         }
@@ -128,7 +132,10 @@ export function startProxy(
       commands.session.observeClientbound(meta.name, data, buffer.length);
       if (meta.name === "chat" && data && typeof data === "object") {
         const plain = chatComponentToPlain((data as { message?: unknown }).message);
-        if (plain) detectFromText(plain, commands.castle);
+        if (plain) {
+          detectFromText(plain, commands.castle);
+          commands.nickChecker.observeChat(plain, user.username);
+        }
       }
       if (meta.name.startsWith("scoreboard_")) {
         for (const line of commands.session.scoreboardLines) {
@@ -145,6 +152,11 @@ export function startProxy(
           );
         }
       }
+      commands.nickChecker.check(
+        [...commands.session.roster.values()]
+          .map((player) => player.name)
+          .filter((name): name is string => Boolean(name)),
+      );
       const spike = commands.lag.observePacket(meta.name, data);
       if (spike && commands.lagAlerts) {
         const tps =

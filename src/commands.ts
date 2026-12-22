@@ -6,6 +6,7 @@ import {
 } from "./castle.ts";
 import { Blacklist } from "./blacklist.ts";
 import { LagMonitor, formatLagGraph, formatLagSnapshot } from "./lag.ts";
+import { NickChecker, type PossibleNick } from "./nick-checker.ts";
 import { SessionTracker } from "./session.ts";
 import { StatsService, formatPlayerStats } from "./stats.ts";
 import { TimerManager } from "./timers.ts";
@@ -21,6 +22,7 @@ export class CommandRouter {
   lagAlerts = true;
 
   readonly timers: TimerManager;
+  readonly nickChecker: NickChecker;
 
   constructor(
     readonly lag = new LagMonitor(),
@@ -29,8 +31,10 @@ export class CommandRouter {
     readonly blacklist = new Blacklist(),
     readonly stats = new StatsService(),
     onTimerExpire: (name: string) => void = () => {},
+    onPossibleNick: (nick: PossibleNick) => void = () => {},
   ) {
     this.timers = new TimerManager((timer) => onTimerExpire(timer.name));
+    this.nickChecker = new NickChecker(onPossibleNick);
   }
 
   async handleChat(message: string): Promise<CommandResult> {
@@ -51,6 +55,7 @@ export class CommandRouter {
     if (command === "psession") return { handled: true, lines: this.session.summaryLines() };
     if (command === "pping") return this.handlePing(args);
     if (command === "pstats") return this.handleStats(args);
+    if (command === "pnick") return this.handleNick(args);
     return pass;
   }
 
@@ -76,6 +81,8 @@ export class CommandRouter {
           "§e/pping [player]",
           "§e/psession §7- uptime and packet counters",
           "§e/pstats <player> §7- Hypixel stats (API key required)",
+          "§e/pnick §7- possible nicks detected in this lobby",
+          "§e/pnick on|off|reset|check <player>",
         ],
       };
     }
@@ -241,6 +248,37 @@ export class CommandRouter {
     const player = this.session.findPlayer(name);
     if (!player) return { handled: true, lines: [`§c[Ping] ${name} is not in the roster`] };
     return { handled: true, lines: [`§6[Ping] §f${player.name} §e${player.ping ?? "?"}ms`] };
+  }
+
+  private handleNick(args: string[]): CommandResult {
+    const [subcommand, name] = args;
+    if (!subcommand || subcommand === "list") {
+      return { handled: true, lines: this.nickChecker.lines() };
+    }
+    if (subcommand === "on" || subcommand === "off") {
+      this.nickChecker.enabled = subcommand === "on";
+      return { handled: true, lines: [`§6[Nick] §fdetection §e${subcommand}`] };
+    }
+    if (subcommand === "reset") {
+      this.nickChecker.reset();
+      return { handled: true, lines: ["§6[Nick] §freset"] };
+    }
+    if (subcommand === "check") {
+      if (!name) return { handled: true, lines: ["§c[Nick] usage: /pnick check <player>"] };
+      const rosterNames = [...this.session.roster.values()]
+        .map((player) => player.name)
+        .filter((playerName): playerName is string => Boolean(playerName));
+      const present = this.nickChecker.isInRoster(name, rosterNames);
+      return {
+        handled: true,
+        lines: [
+          present
+            ? `§6[Nick] §f${name} §ais in the tablist`
+            : `§d[Nick] §f${name} §cis not in the tablist (possible nick)`,
+        ],
+      };
+    }
+    return { handled: true, lines: ["§c[Nick] usage: /pnick [list|on|off|reset|check <player>]"] };
   }
 
   private async handleStats(args: string[]): Promise<CommandResult> {

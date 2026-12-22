@@ -1,5 +1,7 @@
 import type { EventEmitter } from "node:events";
 import { createServer, type Client } from "minecraft-protocol";
+import { Anticheat } from "./anticheat.ts";
+import { TEST_MAP, sendTestMap } from "./test-map.ts";
 
 export interface FakeUpstreamOptions {
   host?: string;
@@ -97,6 +99,10 @@ export function startFakeUpstream(options: FakeUpstreamOptions = {}): RunningFak
 
   server.on("login", (client: Client) => {
     clients.add(client);
+    const anticheat = new Anticheat({ strict: true });
+    fakePlayers.forEach((player, index) => {
+      anticheat.setEntityPosition(100 + index, { x: index * 3, y: TEST_MAP.spawn.y, z: 5 });
+    });
 
     client.write("login", {
       entityId: 1,
@@ -107,8 +113,9 @@ export function startFakeUpstream(options: FakeUpstreamOptions = {}): RunningFak
       levelType: "default",
       reducedDebugInfo: false,
     });
-    client.write("position", { x: 0, y: 80, z: 0, yaw: 0, pitch: 0, flags: 0 });
-    client.write("spawn_position", { location: { x: 0, y: 80, z: 0 } });
+    sendTestMap(client);
+    client.write("position", { ...TEST_MAP.spawn, yaw: 0, pitch: 0, flags: 0 });
+    client.write("spawn_position", { location: { x: 0, y: 66, z: 0 } });
     client.write("update_time", { age: [0, worldAge], time: [0, 6000] });
     client.write("player_info", {
       action: "add_player",
@@ -136,12 +143,49 @@ export function startFakeUpstream(options: FakeUpstreamOptions = {}): RunningFak
 
     sendChatTo(client, "§6[FakeHypixel] §fconnected to the test server");
     sendChatTo(client, "§7Try /lag, /castle, /pwho, /pping, /pstats Steve, and /stats Steve");
+    sendChatTo(client, `§6[FakeHypixel] §fmap: ${TEST_MAP.name} §7| anticheat: §cstrict`);
+    sendChatTo(client, "§7Anticheat commands: /ac, /ac reset, /ac strict on|off");
     setTimeout(() => sendChatTo(client, "§aYou now have 45 streak points"), 300).unref?.();
     setTimeout(() => sendChatTo(client, "§cYour ♥ bed was destroyed!"), 600).unref?.();
+    // Nick-checker scenario: CastleMate is in the tablist, the other is not.
+    setTimeout(() => sendChatTo(client, "§eCastleMate has joined (14/16)!"), 900).unref?.();
+    setTimeout(() => sendChatTo(client, "§eMysteriousPlayer has joined (15/16)!"), 1200).unref?.();
+
+    (client as unknown as EventEmitter).on("packet", (data: unknown, meta: { name: string }) => {
+      const violations = anticheat.observe(meta.name, data);
+      for (const violation of violations) {
+        broadcast(
+          `§c[Anticheat] §f${client.username} failed §e${violation.check} §7${violation.detail} §cVL=${anticheat.vl}`,
+        );
+      }
+      if (violations.length > 0 && anticheat.shouldKick) {
+        client.end(`§c[Anticheat] Kicked: too many violations (VL=${anticheat.vl})`);
+      } else if (violations.length > 0 && anticheat.shouldSetback) {
+        try {
+          client.write("position", { ...TEST_MAP.spawn, yaw: 0, pitch: 0, flags: 0 });
+        } catch {
+          // Client may already be gone.
+        }
+      }
+    });
 
     client.on("chat", (data: { message?: string }) => {
       const message = data.message ?? "";
       receivedChats.push(message);
+      if (message === "/ac" || message === "/anticheat") {
+        for (const line of anticheat.summaryLines(client.username)) sendChatTo(client, line);
+        return;
+      }
+      if (message === "/ac reset") {
+        anticheat.reset();
+        sendChatTo(client, "§6[Anticheat] §fviolations reset");
+        return;
+      }
+      if (message === "/ac strict on" || message === "/ac strict off") {
+        anticheat.strict = message.endsWith("on");
+        sendChatTo(client, `§6[Anticheat] §fstrict=${anticheat.strict ? "on" : "off"}`);
+        return;
+      }
       if (message.startsWith("/stats")) {
         sendChatTo(client, "§6[FakeHypixel] §f/stats reached the server (not intercepted)");
       } else if (message.startsWith("/")) {
