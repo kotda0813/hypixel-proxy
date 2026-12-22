@@ -26,6 +26,11 @@ Early MVP. The current build provides:
 - Local blacklist with lobby alerts (`/pblacklist`)
 - Hypixel stats lookup with cache (`/pstats <player>`, requires `HYPIXEL_API_KEY`)
 - ASCII TPS graph (`/lag graph`)
+- Test mode: run with `--test` and a built-in Fake Hypixel (Mini Castle
+  map, strict anticheat, nick/duels scenarios) starts automatically;
+  connect Minecraft 1.8.9 to `127.0.0.1:25565` with an offline account
+- Duels module (`/pduels`): mode/phase/opponent detection from
+  chat/scoreboard, session W/L, opponent stats when an API key is set
 - Terminal GUI (TUI): run the binary and a full-screen dashboard opens
   in the terminal — dashboard / settings / players / logs tabs, arrow
   keys + Space to toggle settings (saved to `data/settings.json`).
