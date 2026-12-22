@@ -4,6 +4,7 @@ import { detectFromText } from "./detection.ts";
 import { chatComponentToPlain } from "./text.ts";
 import type { ProxyConfig } from "./config.ts";
 import { emitEvent } from "./events.ts";
+import { AUTH_CACHE_DIR, savedUsername } from "./preauth.ts";
 import { runInterceptors, type PacketInterceptor, type PacketMeta } from "./pipeline.ts";
 
 export interface RunningProxy {
@@ -46,7 +47,8 @@ export function startProxy(
     const upstream = createClient({
       host: config.upstreamHost,
       port: config.upstreamPort,
-      username: user.username,
+      username: savedUsername() ?? user.username,
+      profilesFolder: AUTH_CACHE_DIR,
       version: config.minecraftVersion,
       auth: config.upstreamAuth,
       onMsaCode: (data: { user_code?: string; verification_uri?: string; message?: string }) => {

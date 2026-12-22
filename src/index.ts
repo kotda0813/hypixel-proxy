@@ -2,6 +2,7 @@ import { loadConfig } from "./config.ts";
 import { startProxy } from "./proxy.ts";
 import { startTui } from "./tui.ts";
 import { startFakeUpstream } from "./fake-upstream.ts";
+import { preauthenticate } from "./preauth.ts";
 
 const testMode = process.argv.includes("--test") || process.argv.includes("--test-mode");
 const config = loadConfig();
@@ -16,6 +17,12 @@ if (testMode) {
   console.log("[test-mode] Connect Minecraft 1.8.9 to 127.0.0.1:25565 (offline account OK)");
 }
 const proxy = startProxy(config);
+
+// Show the Microsoft login prompt immediately at startup (not on join),
+// unless test mode or --no-preauth.
+if (!testMode && !process.argv.includes("--no-preauth") && config.upstreamAuth === "microsoft") {
+  void preauthenticate();
+}
 
 if (!process.argv.includes("--no-tui") && process.stdout.isTTY) {
   startTui(() => proxy.commands(), config, () => {
