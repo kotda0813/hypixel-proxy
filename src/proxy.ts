@@ -1,0 +1,191 @@
+import { createClient, createServer, states, type Client } from "minecraft-protocol";
+import { CommandRouter } from "./commands.ts";
+import { detectFromText } from "./detection.ts";
+import { chatComponentToPlain } from "./text.ts";
+import type { ProxyConfig } from "./config.ts";
+import { emitEvent } from "./events.ts";
+import { runInterceptors, type PacketInterceptor, type PacketMeta } from "./pipeline.ts";
+
+export interface RunningProxy {
+  close(): void;
+}
+
+export function startProxy(
+  config: ProxyConfig,
+  interceptors: readonly PacketInterceptor[] = [],
+): RunningProxy {
+  const server = createServer({
+    "online-mode": config.localOnlineMode,
+    keepAlive: false,
+    version: config.minecraftVersion,
+    host: config.listenHost,
+    port: config.listenPort,
+    motd: "§a§lHypixel Proxy §7(local)",
+    hideErrors: true,
+  });
+
+  let active: { user: Client; upstream: Client } | undefined;
+
+  server.on("listening", () => {
+    emitEvent({ type: "listening", host: config.listenHost, port: config.listenPort });
+  });
+
+  server.on("error", (error: Error) => {
+    emitEvent({ type: "error", scope: "server", message: error.message });
+  });
+
+  server.on("login", (user: Client) => {
+    // A reconnect should win over a stale session.
+    active?.user.end("Replaced by a new connection");
+    active?.upstream.end();
+
+    emitEvent({ type: "client_connected", username: user.username });
+
+    const upstream = createClient({
+      host: config.upstreamHost,
+      port: config.upstreamPort,
+      username: user.username,
+      version: config.minecraftVersion,
+      auth: config.upstreamAuth,
+      keepAlive: false,
+      hideErrors: true,
+    });
+
+    active = { user, upstream };
+    let upstreamReady = false;
+    const sendLocalMessage = (line: string, position: 0 | 2 = 0) => {
+      try {
+        user.write("chat", {
+          message: JSON.stringify({ text: line }),
+          position,
+        });
+      } catch {
+        // Local display must never break relaying.
+      }
+    };
+    const commands = new CommandRouter(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (name) => sendLocalMessage(`§6[Timer] §e${name} §ffinished`, 2),
+    );
+    const alertedBlacklist = new Set<string>();
+
+    upstream.once("login", () => {
+      upstreamReady = true;
+      emitEvent({ type: "upstream_connected", username: user.username });
+    });
+
+    user.on("packet", (data: unknown, meta: PacketMeta, buffer: Buffer) => {
+      if (meta.name === "chat" && data && typeof data === "object") {
+        const message = (data as { message?: unknown }).message;
+        if (typeof message === "string") {
+          void commands.handleChat(message).then((result) => {
+            if (result.handled) {
+              for (const line of result.lines) sendLocalMessage(line);
+            }
+          });
+          // Local commands are identified synchronously by prefix; unknown
+          // commands still need to reach Hypixel, so only drop known roots.
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats)(\s|$)/i.test(message.trim())) {
+            return;
+          }
+        }
+      }
+
+      const decision = runInterceptors(interceptors, data, meta, "serverbound", (error) => {
+        emitEvent({
+          type: "error",
+          scope: "serverbound_interceptor",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+      if (decision.action === "drop") return;
+      commands.session.observeServerbound(buffer.length);
+      if (decision.action === "replace") upstream.write(meta.name, decision.data);
+      else upstream.writeRaw(buffer);
+    });
+
+    upstream.on("packet", (data: unknown, meta: PacketMeta, buffer: Buffer) => {
+      // minecraft-protocol handles login-state packets for both connections.
+      if (meta.state !== states.PLAY) return;
+
+      const decision = runInterceptors(interceptors, data, meta, "clientbound", (error) => {
+        emitEvent({
+          type: "error",
+          scope: "clientbound_interceptor",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      });
+
+      if (decision.action === "drop") return;
+      if (decision.action === "replace") user.write(meta.name, decision.data);
+      else user.writeRaw(buffer);
+
+      commands.session.observeClientbound(meta.name, data, buffer.length);
+      if (meta.name === "chat" && data && typeof data === "object") {
+        const plain = chatComponentToPlain((data as { message?: unknown }).message);
+        if (plain) detectFromText(plain, commands.castle);
+      }
+      if (meta.name.startsWith("scoreboard_")) {
+        for (const line of commands.session.scoreboardLines) {
+          detectFromText(line, commands.castle);
+        }
+      }
+      for (const player of commands.session.roster.values()) {
+        if (!player.name || alertedBlacklist.has(player.uuid)) continue;
+        const entry = commands.blacklist.get(player.name);
+        if (entry) {
+          alertedBlacklist.add(player.uuid);
+          sendLocalMessage(
+            `§c[Blacklist] §f${player.name} is in this lobby${entry.note ? ` §7- ${entry.note}` : ""}`,
+          );
+        }
+      }
+      const spike = commands.lag.observePacket(meta.name, data);
+      if (spike && commands.lagAlerts) {
+        const tps =
+          spike.estimatedTps === undefined ? "?" : spike.estimatedTps.toFixed(1);
+        sendLocalMessage(
+          `§c⚠ Lag spike §7gap=${spike.gapMs}ms TPS≈${tps} (${spike.severity})`,
+          2,
+        );
+      }
+    });
+
+    user.on("end", (reason?: string) => {
+      emitEvent({ type: "client_disconnected", username: user.username, reason });
+      upstream.end();
+      if (active?.user === user) active = undefined;
+    });
+
+    upstream.on("end", (reason?: string) => {
+      emitEvent({ type: "upstream_disconnected", username: user.username, reason });
+      user.end(
+        upstreamReady
+          ? "Proxy lost connection to Hypixel"
+          : "Proxy could not connect to Hypixel. Check the launcher log and try again.",
+      );
+      if (active?.upstream === upstream) active = undefined;
+    });
+
+    user.on("error", (error: Error) => {
+      emitEvent({ type: "error", scope: "client", message: error.message });
+    });
+
+    upstream.on("error", (error: Error) => {
+      emitEvent({ type: "error", scope: "upstream", message: error.message });
+    });
+  });
+
+  return {
+    close() {
+      active?.user.end("Proxy stopped");
+      active?.upstream.end();
+      server.close();
+    },
+  };
+}
