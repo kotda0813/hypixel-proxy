@@ -38,6 +38,10 @@ Early MVP. The current build provides:
   reasons, evidence, confidence, and expiry; export/import JSON lists to
   share or merge (for example from a GitHub raw URL). Tab tags and lobby
   alerts read from it. See `data/cheat-list.example.json`
+- Discord automation (`discord-bot/`): `/report` in Discord, moderator
+  approve/reject buttons, automatic `list.json` publishing to GitHub, and
+  proxy auto-sync via `PROXY_CHEAT_LIST_URLS` or `/pdb sync`.
+  See [discord-bot/README.md](discord-bot/README.md)
 
 Duels detection, keyless stats providers, tablist rendering, and the Tauri
 launcher are planned. See [docs/ROADMAP.md](docs/ROADMAP.md).

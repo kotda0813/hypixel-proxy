@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "discord.js": "^14.28.1",
     "minecraft-protocol": "^1.44.0",
     "prismarine-chunk": "^1.41.0",
     "vec3": "^0.2.0"
@@ -16,7 +17,8 @@
     "start": "bun run src/index.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "test-server": "bun run src/test-server.ts"
+    "test-server": "bun run src/test-server.ts",
+    "discord-bot": "bun run discord-bot/src/bot.ts"
   },
   "type": "module",
   "version": "0.1.0"
