@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "example-list",
+  "entries": [
+    {
+      "name": "ExampleCheater",
+      "tag": "cheater",
+      "reason": "blatant reach in BedWars",
+      "evidence": "https://example.com/replay",
+      "source": "example-list",
+      "confidence": 90,
+      "addedAt": 1766448000000,
+      "updatedAt": 1766448000000
+    }
+  ]
+}
