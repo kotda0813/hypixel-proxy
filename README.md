@@ -49,7 +49,7 @@ Early MVP. The current build provides:
   labels appended to names in the tab list (local display only)
 - User scripts (`/pscript list|reload`): drop TypeScript/JavaScript files
   into `./scripts/` to add custom commands and chat/packet handlers.
-  See [docs/SCRIPTS.md](docs/SCRIPTS.md) and `scripts/example.ts`
+  See [docs/MODULES.md](docs/MODULES.md) and `scripts/example.ts`
 - Self-hosted cheat-info database (`/pdb`): local JSON list with tags,
   reasons, evidence, confidence, and expiry; export/import JSON lists to
   share or merge (for example from a GitHub raw URL). Tab tags and lobby
