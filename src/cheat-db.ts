@@ -132,7 +132,7 @@ export class CheatDb {
       if (!item?.name || !VALID_TAGS.includes(item.tag)) continue;
       const key = item.name.toLowerCase();
       const existing = this.entries.get(key);
-      if (existing && existing.updatedAt > (item.updatedAt ?? 0)) continue;
+      if (existing && existing.updatedAt >= (item.updatedAt ?? 0)) continue;
       this.entries.set(key, {
         name: item.name,
         uuid: item.uuid,

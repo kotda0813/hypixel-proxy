@@ -122,7 +122,7 @@ export function startProxy(
           });
           // Local commands are identified synchronously by prefix; unknown
           // commands still need to reach Hypixel, so only drop known roots.
-          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb)(\s|$)/i.test(message.trim())) {
+          if (/^\/(proxy|px|lag|castle|ptimer|pblacklist|pbl|pwho|psession|pping|pstats|pnick|ptab|ptag|pscript|pdb|preplay|preport)(\s|$)/i.test(message.trim())) {
             return;
           }
           const scriptCommand = message.trim().slice(1).split(/\s+/)[0]?.toLowerCase();
@@ -166,6 +166,12 @@ export function startProxy(
       commands.scripts.emitPacket(meta.name, data);
       if (meta.name === "chat" && data && typeof data === "object") {
         const plain = chatComponentToPlain((data as { message?: unknown }).message);
+        const replay =
+          commands.replays.observeComponent((data as { message?: unknown }).message) ??
+          (plain ? commands.replays.observeText(plain) : undefined);
+        if (replay) {
+          sendLocalMessage(`§6[Replay] §fcaptured §e${replay.command}`);
+        }
         if (plain) {
           detectFromText(plain, commands.castle);
           commands.nickChecker.observeChat(plain, user.username);
