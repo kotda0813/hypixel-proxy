@@ -1,3 +1,4 @@
+export const meta = { name: "Example", description: "Example module" };
 // Example user script. Copy this file, edit freely, then run /pscript reload.
 // Scripts are loaded from ./scripts (or $PROXY_SCRIPTS_DIR) on connect.
 export default (api: {
