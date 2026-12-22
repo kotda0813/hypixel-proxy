@@ -26,6 +26,10 @@ Early MVP. The current build provides:
 - Local blacklist with lobby alerts (`/pblacklist`)
 - Hypixel stats lookup with cache (`/pstats <player>`, requires `HYPIXEL_API_KEY`)
 - ASCII TPS graph (`/lag graph`)
+- Terminal GUI (TUI): run the binary and a full-screen dashboard opens
+  in the terminal — dashboard / settings / players / logs tabs, arrow
+  keys + Space to toggle settings (saved to `data/settings.json`).
+  `--no-tui` disables it for headless use
 - Denick (`/pdenick`): nicked players who kept their own skin reveal
   their real account through the signed texture payload in player_info;
   manual nick→real mappings also supported
